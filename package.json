@@ -1,0 +1,23 @@
+{
+  "name": "eastern-front",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Eastern Front 1941-1945 — a realistic WW2 PWA shooter",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --port 3000",
+    "build": "node scripts/make-icons.mjs && vite build",
+    "preview": "vite preview --host 0.0.0.0 --port 4173",
+    "icons": "node scripts/make-icons.mjs"
+  },
+  "dependencies": {
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "@fontsource/oswald": "5.3.1",
+    "@fontsource/vazirmatn": "5.3.1",
+    "sharp": "0.35.6",
+    "vite": "8.4.6",
+    "vite-plugin-pwa": "2.0.0"
+  }
+}
