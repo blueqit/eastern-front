@@ -402,3 +402,247 @@ export class Soldier {
     });
     this.recoil = Math.min(1.4, this.recoil + 0.5);
   }
+
+  // ------------------------------------------------------------ update
+  update(dt) {
+    if (!this.alive) {
+      this._updateDead(dt);
+      return;
+    }
+    const g = this.game;
+    const def = this.def;
+    this.targetCheck -= dt;
+    if (this.targetCheck <= 0) {
+      this.targetCheck = 0.32 + Math.random() * 0.22;
+      this._scan();
+    }
+    this.recoil = damp(this.recoil, 0, 10, dt);
+
+    let moveX = 0, moveZ = 0, wantSpeed = 0;
+    let faceX = null, faceZ = null;
+
+    if (!this.alerted) {
+      // patrol / idle around home
+      this.wanderT -= dt;
+      if (this.wanderT <= 0) {
+        this.wanderT = 3 + Math.random() * 5;
+        const a = Math.random() * TAU;
+        const r = 3 + Math.random() * 9;
+        this.wanderTarget = new THREE.Vector3(
+          clamp(this.home.x + Math.cos(a) * r, -170, 170),
+          0,
+          clamp(this.home.z + Math.sin(a) * r, -170, 170)
+        );
+      }
+      if (this.wanderTarget) {
+        const dx = this.wanderTarget.x - this.pos.x, dz = this.wanderTarget.z - this.pos.z;
+        const d = Math.hypot(dx, dz);
+        if (d > 1.2) {
+          moveX = dx / d;
+          moveZ = dz / d;
+          wantSpeed = 1.1;
+        } else {
+          this.wanderTarget = null;
+        }
+      }
+    } else {
+      let tgt = this.target;
+      const hasTgt = tgt && tgt.alive;
+      if (hasTgt) {
+        const dx = tgt.pos.x - this.pos.x, dz = tgt.pos.z - this.pos.z;
+        const dist = Math.hypot(dx, dz);
+        const nx = dx / (dist || 1), nz = dz / (dist || 1);
+        faceX = dx;
+        faceZ = dz;
+        const desired = def.desired;
+        this.strafeT -= dt;
+        if (this.strafeT <= 0) {
+          this.strafeT = 1.2 + Math.random() * 2.2;
+          this.strafeDir = Math.random() < 0.5 ? -1 : 1;
+        }
+        if (!this.losOK || dist > desired + 9) {
+          moveX = nx;
+          moveZ = nz;
+          wantSpeed = this.losOK ? 2.6 : 3.3;
+          // slight zigzag while closing
+          moveX += -nz * this.strafeDir * 0.35;
+          moveZ += nx * this.strafeDir * 0.35;
+        } else if (dist < desired - 9) {
+          moveX = -nx;
+          moveZ = -nz;
+          wantSpeed = 1.7;
+        } else {
+          // hold and strafe
+          moveX = -nz * this.strafeDir;
+          moveZ = nx * this.strafeDir;
+          wantSpeed = 1.25;
+          if (!this.losOK) { moveX += nx * 0.7; moveZ += nz * 0.7; wantSpeed = 2.2; }
+        }
+
+        // firing logic
+        if (this.losOK && dist < def.range) {
+          if (this.burstLeft > 0) {
+            this.burstCd -= dt;
+            if (this.burstCd <= 0) {
+              this.burstLeft--;
+              this.burstCd = this.role === 'mg' ? 0.08 : this.role === 'smg' ? 0.1 : 0.34;
+              this._shoot(tgt);
+              if (this.burstLeft <= 0) this.fireCd = def.gap + Math.random() * 0.9;
+            }
+          } else {
+            this.fireCd -= dt;
+            if (this.fireCd <= 0) {
+              this.burstLeft = this.role === 'rifle' ? 1 : this.role === 'smg' ? 3 + Math.floor(Math.random() * 3) : this.role === 'mg' ? 6 + Math.floor(Math.random() * 5) : 2;
+              this.burstCd = 0;
+            }
+          }
+        }
+      } else {
+        // move to last known position
+        const dx = this.lastKnown.x - this.pos.x, dz = this.lastKnown.z - this.pos.z;
+        const d = Math.hypot(dx, dz);
+        faceX = dx;
+        faceZ = dz;
+        if (d > 3) {
+          moveX = dx / d;
+          moveZ = dz / d;
+          wantSpeed = 2.9;
+        } else if (this.team === 'soviet') {
+          // lost the trail — return to patrol
+          this.alerted = false;
+          this.wanderT = 0;
+        }
+        // if this is an ally, regroup with the player when no enemies
+        if (this.team === 'axis' && this.game.player.alive) {
+          const pdx = g.player.pos.x - this.pos.x, pdz = g.player.pos.z - this.pos.z;
+          const pd = Math.hypot(pdx, pdz);
+          if (pd > 13) {
+            moveX = pdx / pd;
+            moveZ = pdz / pd;
+            wantSpeed = pd > 24 ? 4.0 : 2.7;
+            faceX = pdx;
+            faceZ = pdz;
+          }
+        }
+      }
+      // allies always regroup with player when far away, even during combat
+      if (this.team === 'axis' && g.player.alive) {
+        const pdx = g.player.pos.x - this.pos.x, pdz = g.player.pos.z - this.pos.z;
+        const pd = Math.hypot(pdx, pdz);
+        if (pd > 30) {
+          moveX = pdx / pd;
+          moveZ = pdz / pd;
+          wantSpeed = 4.2;
+        }
+      }
+    }
+
+    // normalize move
+    const ml = Math.hypot(moveX, moveZ);
+    if (ml > 1) { moveX /= ml; moveZ /= ml; }
+    const tvx = moveX * wantSpeed;
+    const tvz = moveZ * wantSpeed;
+    this.velX = damp(this.velX, tvx, 7, dt);
+    this.velZ = damp(this.velZ, tvz, 7, dt);
+
+    // separation from other soldiers and the player
+    let sepX = 0, sepZ = 0;
+    const everyone = g.allies.concat(g.enemies);
+    for (const o of everyone) {
+      if (o === this || !o.alive) continue;
+      const dx = this.pos.x - o.pos.x, dz = this.pos.z - o.pos.z;
+      const d2 = dx * dx + dz * dz;
+      if (d2 < 0.85 * 0.85 && d2 > 1e-5) {
+        const d = Math.sqrt(d2);
+        sepX += (dx / d) * (0.85 - d);
+        sepZ += (dz / d) * (0.85 - d);
+      }
+    }
+    if (g.player.alive) {
+      const dx = this.pos.x - g.player.pos.x, dz = this.pos.z - g.player.pos.z;
+      const d2 = dx * dx + dz * dz;
+      const minD = this.team === 'axis' ? 1.0 : 0.9;
+      if (d2 < minD * minD && d2 > 1e-5) {
+        const d = Math.sqrt(d2);
+        sepX += (dx / d) * (minD - d) * 1.5;
+        sepZ += (dz / d) * (minD - d) * 1.5;
+      }
+    }
+    const prevX = this.pos.x, prevZ = this.pos.z;
+    this.pos.x += (this.velX + sepX * 5) * dt;
+    this.pos.z += (this.velZ + sepZ * 5) * dt;
+    g.world.collide(this.pos, 0.38, this.pos.y + 0.1, this.pos.y + 1.8);
+    if (Math.abs(this.pos.x) > 182) this.pos.x = clamp(this.pos.x, -182, 182);
+    if (Math.abs(this.pos.z) > 182) this.pos.z = clamp(this.pos.z, -182, 182);
+    const moved = Math.hypot(this.pos.x - prevX, this.pos.z - prevZ);
+    this.moveSpeed = moved / Math.max(dt, 1e-4);
+    this.pos.y = g.world.heightAt(this.pos.x, this.pos.z);
+
+    // stuck handling
+    if (wantSpeed > 0.5 && this.moveSpeed < 0.35) {
+      this.stuckT += dt;
+      if (this.stuckT > 0.7) {
+        this.stuckT = 0;
+        this.strafeDir *= -1;
+        this.strafeT = 1.5;
+        this.wanderT = 0;
+        if (this.wanderTarget) this.wanderTarget = null;
+      }
+    } else this.stuckT = 0;
+
+    // facing
+    if (this.alerted && faceX === null && this.target) {
+      faceX = this.target.pos.x - this.pos.x;
+      faceZ = this.target.pos.z - this.pos.z;
+    }
+    let targetYaw = this.yaw;
+    if (faceX !== null && (Math.abs(faceX) + Math.abs(faceZ)) > 0.05) targetYaw = yawTo(faceX, faceZ);
+    else if (this.moveSpeed > 0.4) targetYaw = yawTo(this.velX, this.velZ);
+    this.yaw = angleLerp(this.yaw, targetYaw, 1 - Math.exp(-6 * dt));
+    this.root.rotation.y = this.yaw;
+
+    // animation
+    const mm = clamp(this.moveSpeed / 2.4, 0, 1);
+    this.walkPhase += dt * (2.2 + this.moveSpeed * 2.3);
+    const sw = Math.sin(this.walkPhase) * 0.62 * mm;
+    this.legL.rotation.x = sw;
+    this.legR.rotation.x = -sw;
+    this.torso.position.y = 1.2 + Math.abs(Math.sin(this.walkPhase)) * 0.025 * mm;
+    this.root.position.copy(this.pos);
+
+    const aiming = this.alerted && this.target && this.target.alive ? 1 : 0;
+    this.aimK = damp(this.aimK, aiming, 7, dt);
+    const k = this.aimK;
+    this.gun.position.lerpVectors(this.gunCartPos, this.gunAimPos, k);
+    this.gun.position.z += this.recoil * 0.045;
+    this.gun.rotation.x = lerp(0.85, 0.0, k) - this.recoil * 0.08;
+    this.gun.rotation.y = lerp(0.15, 0.0, k);
+    // arms follow gun
+    this.armR.rotation.x = lerp(-0.25, -1.38, k) - this.recoil * 0.12;
+    this.armR.rotation.z = lerp(0.12, 0.45, k);
+    this.armL.rotation.x = lerp(-0.25, -1.5, k);
+    this.armL.rotation.z = lerp(-0.12, -0.62, k);
+    // idle breathing
+    this.torso.rotation.x = lerp(0, -0.06, k);
+  }
+
+  _updateDead(dt) {
+    if (this.deadT > 6) {
+      if (this.root.parent) this.root.parent.remove(this.root);
+      return;
+    }
+    this.deadT += dt;
+    const k = clamp(this.deadT / 0.5, 0, 1);
+    const e = k * k * (3 - 2 * k);
+    this.root.rotation.x = this.fallSign * (PI / 2) * 0.93 * e;
+    this.root.rotation.z = this.fallRoll * e;
+    this.root.position.y = this.pos.y + Math.sin(e * PI) * 0.12;
+    // loosen arms
+    this.armL.rotation.x = lerp(this.armL.rotation.x, -0.3, Math.min(1, dt * 6));
+    this.armR.rotation.x = lerp(this.armR.rotation.x, -0.3, Math.min(1, dt * 6));
+  }
+
+  dispose() {
+    if (this.root.parent) this.root.parent.remove(this.root);
+  }
+}
