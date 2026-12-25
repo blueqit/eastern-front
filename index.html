@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#12150d" />
+    <meta name="description" content="Eastern Front 1941–1945 — a realistic WW2 shooter. Fight through six chapters and twelve missions. Works offline." />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Eastern Front" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+    <title>Eastern Front 1941–1945</title>
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="scene" aria-label="Game viewport"></canvas>
+
+      <!-- ===================== HUD ===================== -->
+      <div id="hud" class="hidden" aria-hidden="true">
+        <div id="vignette-damage"></div>
+        <div id="vignette-hurt"></div>
+        <div id="low-health"></div>
+
+        <!-- Top left: objective -->
+        <section id="hud-objective" class="hud-panel">
+          <div class="hud-chapter" id="hud-chapter">CHAPTER I · 1941</div>
+          <div class="hud-mission" id="hud-mission">Mission</div>
+          <div class="hud-obj" id="hud-obj-text">Objective</div>
+          <div class="hud-bar"><div class="hud-bar-fill" id="hud-obj-fill"></div></div>
+          <div class="hud-obj-sub" id="hud-obj-sub"></div>
+        </section>
+
+        <!-- Top center: compass -->
+        <div id="hud-compass-wrap">
+          <canvas id="compass" width="560" height="46"></canvas>
+          <div id="hud-obj-marker"><span id="hud-obj-dist">0 m</span></div>
+        </div>
+
+        <!-- Top right: minimap + pause -->
+        <section id="hud-right">
+          <div id="hud-topbtns">
+            <button id="btn-pause" class="icon-btn" title="Pause">❚❚</button>
+          </div>
+          <canvas id="minimap" width="180" height="180"></canvas>
+          <div id="hud-time"><span id="hud-clock">10:00</span></div>
+        </section>
+
+        <!-- Kill feed -->
+        <div id="killfeed"></div>
+
+        <!-- Radio / messages -->
+        <div id="radio-box" class="hidden">
+          <div id="radio-speaker">HQ</div>
+          <div id="radio-text"></div>
+        </div>
+
+        <!-- Center crosshair -->
+        <div id="crosshair">
+          <i class="ch ch-t"></i><i class="ch ch-b"></i><i class="ch ch-l"></i><i class="ch ch-r"></i>
+          <i id="ch-dot"></i>
+        </div>
+        <div id="hitmarker"><i></i><i></i><i></i><i></i></div>
+        <div id="reload-ring"><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="20" /></svg><span id="reload-label"></span></div>
+        <div id="grenade-warn" class="hidden"></div>
+        <div id="damage-dirs"></div>
+
+        <!-- Bottom left: health / stamina -->
+        <section id="hud-vitals">
+          <div class="vital-row">
+            <span class="vital-label" id="lbl-health">سلامتی</span>
+            <div class="vital-bar health"><div id="health-fill"></div></div>
+            <span id="health-num">100</span>
+          </div>
+          <div class="vital-row small">
+            <span class="vital-label" id="lbl-stamina">توان</span>
+            <div class="vital-bar stamina"><div id="stamina-fill"></div></div>
+          </div>
+          <div id="stance-indicator" class="hud-badge"></div>
+        </section>
+
+        <!-- Bottom right: weapon / ammo -->
+        <section id="hud-weapon">
+          <div id="weapon-slots"></div>
+          <div id="weapon-name">Karabiner 98k</div>
+          <div id="ammo-line"><span id="ammo-mag">5</span><span id="ammo-sep">/</span><span id="ammo-reserve">60</span></div>
+          <div id="ammo-extra"><span id="grenade-count">3</span> <span id="lbl-grenades">نارنجک</span></div>
+        </section>
+
+        <div id="hint-line"></div>
+        <div id="score-pop"></div>
+      </div>
+
+      <!-- ===================== TOUCH CONTROLS ===================== -->
+      <div id="touch" class="hidden" aria-hidden="true">
+        <div id="joy-zone">
+          <div id="joy-base"><div id="joy-knob"></div></div>
+        </div>
+        <div id="touch-buttons">
+          <button class="tbtn" data-act="fire" id="tb-fire">🔥</button>
+          <button class="tbtn small" data-act="aim" id="tb-aim">◎</button>
+          <button class="tbtn small" data-act="reload" id="tb-reload">↻</button>
+          <button class="tbtn small" data-act="crouch" id="tb-crouch">▼</button>
+          <button class="tbtn small" data-act="jump" id="tb-jump">▲</button>
+          <button class="tbtn small" data-act="grenade" id="tb-grenade">💣</button>
+          <button class="tbtn small" data-act="swap" id="tb-swap">⇄</button>
+        </div>
+      </div>
+
+      <!-- ===================== SCREENS ===================== -->
+      <div id="ui-root"></div>
+
+      <!-- Boot screen -->
+      <div id="boot">
+        <div class="boot-frame">
+          <div class="boot-year" id="boot-year">1941 — 1945</div>
+          <h1 class="boot-title" id="boot-title">EASTERN FRONT</h1>
+          <div class="boot-sub" id="boot-sub">جبهه شرقی</div>
+          <div class="boot-bar"><div id="boot-fill"></div></div>
+          <div class="boot-status" id="boot-status">در حال بارگذاری…</div>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
