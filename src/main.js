@@ -6,6 +6,7 @@ import '@fontsource/oswald/latin-400.css';
 import '@fontsource/oswald/latin-500.css';
 import '@fontsource/oswald/latin-700.css';
 import './styles.css';
+import './styles-screens.css';
 import { Game } from './game.js';
 import { Input } from './input.js';
 import { AudioEngine } from './audio.js';
